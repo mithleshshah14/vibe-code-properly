@@ -1,0 +1,12 @@
+{
+  "name": "vibe-code-properly",
+  "owner": { "name": "Mithlesh Shah" },
+  "description": "A proper order of work for people who build apps with AI.",
+  "plugins": [
+    {
+      "name": "vibe-code-properly",
+      "source": "./",
+      "description": "A proper order of work for people who build apps with AI, with a commit check and a live-database check."
+    }
+  ]
+}
