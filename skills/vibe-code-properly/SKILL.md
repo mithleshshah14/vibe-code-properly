@@ -85,7 +85,7 @@ Unless the project already runs `.feature` files, these are a written checklist.
 
 ## Breaking tests
 
-Try to break it before a stranger does. Read [reference/break-tests.md](reference/break-tests.md) now: it has the values to try and what counts as broken. Put them in tests whose title starts with `break: `, at least 5 cases for each form or saving address. Fix what breaks and keep the case that found it.
+Try to break it before a stranger does. Read [reference/break-tests.md](reference/break-tests.md) now: it has the values to try and what counts as broken. Put them in tests whose title starts with `break: ` (or, where tests have a name instead of a title, `test_break...` or `TestBreak...`), at least 5 cases for each form or saving address. The commit check only runs Vitest and Jest: with any other test tool, run the tests yourself and show the result. Fix what breaks and keep the case that found it.
 
 ## Simplify
 

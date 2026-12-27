@@ -135,11 +135,87 @@ test('no supported test runner: explains, still asks for documents, never blocks
   assert.match(p.note(), /NOT checked/)
 })
 
-test('not a Node project, and not a git project', (t) => {
-  const p = project(t, undefined)
-  p.put('main.js', 'a\nb\nc\nd\n')
-  assert.deepEqual(p.missing(), [])
-  assert.match(p.note(), /nothing checked/)
+describe('without a package.json', () => {
+  const four = (line) => `${line}\nb = 2\nc = 3\nd = 4\n`
+  const cases = {
+    python: ['shop/prices.py', four('a = 1'), 'tests/test_prices.py', 'def test_break_empty(): pass'],
+    flutter: ['lib/price.dart', four('final a = 1;'), 'test/price_test.dart', "test('break: empty', () {});"],
+    go: ['price.go', four('package shop'), 'price_test.go', 'func TestBreakEmpty(t *testing.T) {}'],
+    java: ['src/main/java/Price.java', four('class Price {'), 'src/test/java/PriceTest.java', '@DisplayName("break: empty") void empty() {}'],
+  }
+  for (const [name, [code, body, file, breaks]] of Object.entries(cases)) {
+    test(`${name}: refuses until the spec and a breaking test exist, and says the tests were not run`, (t) => {
+      const p = project(t, undefined)
+      p.put(code, body)
+      has(p.missing(), /No spec/)
+      has(p.missing(), /No breaking test/)
+      p.put('docs/price/spec.md', spec())
+      p.put(file, 'nothing here')
+      assert.equal(p.missing().length, 1)
+      has(p.missing(), /No breaking test/)
+      p.put(file, breaks)
+      assert.deepEqual(p.missing(), [])
+      assert.match(p.note(), /not run/)
+      p.git('add', '.')
+      p.git('commit', '-qm', 'done')
+      p.put(code, body + body)
+      has(p.missing(), /No spec/) // the old spec and the old test do not cover the next change
+      has(p.missing(), /No breaking test/)
+    })
+  }
+
+  test('free: documents, deletions, tiny fixes and files that are no code', (t) => {
+    const p = project(t, undefined)
+    p.put('a.py', four('a = 1'))
+    p.git('add', '.')
+    p.git('commit', '-qm', 'base')
+    p.put('README.md', 'y')
+    p.put('data.csv', '1,2')
+    p.put('empty.py', '')
+    p.put('android/build.gradle.kts', four('a = 1')) // settings of the build
+    p.put('lib/user.g.dart', four('a = 1;')) // made by a tool
+    assert.deepEqual(check(p.dir), { missing: [], note: undefined })
+    p.put('a.py', four('a = 2'))
+    assert.deepEqual(p.missing(), [])
+    fs.rmSync(path.join(p.dir, 'a.py'))
+    assert.deepEqual(p.missing(), [])
+  })
+
+  test('screens need a mockup, forms and saving addresses a scenario', (t) => {
+    const p = project(t, undefined)
+    p.put('docs/a/spec.md', 'Type: change\n## Plan\n')
+    p.put('test/a_test.dart', "test('break: empty', () {});")
+    const only = (file, body) => { p.put(file, four(body)); const m = p.missing(); fs.rmSync(path.join(p.dir, file)); return m }
+    for (const [f, body] of [['lib/a.dart', 'Widget build(BuildContext c) => x;'], ['A.swift', 'var body: some View {'], ['A.kt', '@Composable fun A() {']]) has(only(f, body), /Mockup/)
+    for (const [f, body] of [['lib/a.dart', 'final x = TextField();'], ['a.py', '@app.route("/x", methods=["GET", "POST"])'], ['b.py', '@router.post("/x")'], ['c.py', 'name = request.POST["name"]'], ['A.java', '@PostMapping("/x")'], ['web.php', "Route::post('/x', X::class);"], ['x.php', '$n = $_POST["n"];']]) {
+      const m = only(f, body)
+      has(m, /@break/)
+      has(m, /Create, read/)
+    }
+    assert.deepEqual(only('a.py', '@app.route("/x")'), [])
+  })
+
+  test('break: the word in app code, in a document, or in a folder that only looks like tests', (t) => {
+    const p = project(t, undefined)
+    p.put('docs/a/spec.md', `${spec()}break: x`)
+    p.put('shop/latest/a.py', four('x = "break: "'))
+    p.put('shop/contest.py', four('def test_break(): pass'))
+    has(p.missing(), /No breaking test/)
+  })
+
+  test('as a hook: refuses with exit 2, and shows the note when it passes', (t) => {
+    const p = project(t, undefined)
+    p.put('a.py', four('a = 1'))
+    assert.equal(bash('git commit -m x', p.dir).status, 2)
+    p.put('docs/a/spec.md', spec())
+    p.put('tests/test_a.py', 'def test_break_empty(): pass')
+    const fine = bash('git commit -m x', p.dir)
+    assert.equal(fine.status, 0)
+    assert.match(JSON.parse(fine.stdout).systemMessage, /not run/)
+  })
+})
+
+test('not a git project', (t) => {
   const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'vcp-plain-'))
   t.after(() => fs.rmSync(plain, { recursive: true, force: true }))
   assert.deepEqual(check(plain), { missing: [], note: undefined })

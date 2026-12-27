@@ -46,6 +46,8 @@ The first `node install.js` only shows what would change. `--yes` does it. It ad
 
 Then start a new Claude Code session, open your project and say what you want to build.
 
+You install it once per computer, not once per project. It then works in every project you open with Claude Code.
+
 ## Uninstall
 
 Plugin: type `/plugin uninstall vibe-code-properly@vibe-code-properly` inside Claude Code.
@@ -93,7 +95,9 @@ Claude: follow the vibe-code-properly skill and do the missing work. Do not work
 You (the person): to commit anyway, run "git commit" yourself in your own terminal window. The check only watches Claude.
 ```
 
-With neither Vitest nor Jest listed in `package.json` (the file that describes a Node.js project), it still asks for the documents, says the tests were not checked, and tells you how to switch that on. With no `package.json` at the top of the project, it checks nothing and says so.
+With neither Vitest nor Jest listed in `package.json` (the file that describes a Node.js project), it still asks for the documents, says the tests were not checked, and tells you how to switch that on.
+
+**Python, Flutter, Go, Java and other projects** (no `package.json` at the top): it asks for the same documents, and for at least one breaking test in the same change. That is a test whose title starts `break: `, or whose name starts `test_break` or `TestBreak`. It does not run those tests, and says so.
 
 ### Skipping it once
 
@@ -126,11 +130,12 @@ Please read these. The checks are a guard rail, not a guarantee. Keep automatic 
 
 - It can see that documents and tests exist and pass. It cannot tell whether they are any good.
 - "A form or saving address" is found by reading the text: HTML form fields, Next.js route handlers, server actions and `pages/api`, Express-style `app.post(...)`, SvelteKit and Remix actions, Nest `@Post()`, tRPC `.mutation()`. Other styles are not recognised.
+- In projects without a `package.json` it knows Flutter, SwiftUI, Jetpack Compose, Flask, FastAPI, Django, Spring, Laravel and plain PHP, reads Python, Dart, Kotlin, Java, Swift, Go, Rust, Ruby, PHP, C# and JavaScript files, and never runs the tests. It can't see whether the breaking test uses the changed code.
 - An address that only reads data (`GET`) does not count as a saving address, so it has no minimum number of bad values. Database files, config, `.html` and `.astro` files are not checked. The mockup is only asked for `.jsx`, `.tsx`, `.vue` and `.svelte` files.
-- A test counts only if it imports the code, directly or through other files. A test that calls a running server over the network does not count. Import shortcuts other than `@/`, `~/`, `$lib/` and `src/` are not followed.
+- In a project with a `package.json`, a test counts only if it imports the code, directly or through other files. A test that calls a running server over the network does not count. Import shortcuts other than `@/`, `~/`, `$lib/` and `src/` are not followed.
 - A tiny change can still be a serious one, for example removing one permission line outside a server file. Deleting a whole file is not checked.
 - It looks at all uncommitted changes, even ones you are not committing.
-- It reads `package.json` at the top of the project only, so a project with several apps in subfolders needs its test tool listed there.
+- It reads `package.json` at the top of the project only, so a project with several apps in subfolders needs its test tool listed there. With a `package.json` there, files in other languages are not checked.
 - A commit made some other way (a script, a git alias, another tool) is not seen.
 - Running the check runs your project's tests on your computer, as `npm test` does. Don't use it on a project you don't trust, and keep tests away from real data.
 - The hook has a time limit of a little over 3 minutes. Tests that take longer than 2.5 minutes make it refuse.

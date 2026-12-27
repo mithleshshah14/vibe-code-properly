@@ -18,7 +18,14 @@ const TITLE = '(^|\\s)break: '
 const CODE = /\.([mc]?[jt]sx?|vue|svelte)$/
 const SCREEN = /\.([jt]sx|vue|svelte)$/
 const TEST = /(^|\/)(__tests__|__mocks__)\/|^(src\/)?(tests?|e2e|cypress|playwright)\/|\.(test|spec)\.[mc]?[jt]sx?$/
-const NOT_APP = /(^|\/)(\.[^/]+|node_modules)\/|^(dist|build|coverage|docs|mockups)\/|\.d\.ts$|\.config\.[mc]?[jt]s$/
+const NOT_APP = /(^|\/)(\.[^/]+|node_modules)\/|^(dist|build|coverage|docs|mockups)\/|\.d\.ts$|\.config\.[mc]?[jt]s$|\.gradle\.kts$|\.(g|freezed)\.dart$/
+
+// A project without a package.json: more languages, and their usual places and names for tests.
+const ANY_CODE = /\.([mc]?[jt]sx?|vue|svelte|py|dart|kts?|java|swift|go|rs|rb|php|cs)$/
+const ANY_TEST = /(^|\/)(tests?|androidTest|integration_test)\/|(^|\/)test_[^/]*\.py$|_(test|spec)\.\w+$|Tests?\.(java|kt|swift|cs)$/
+const ANY_SCREEN = /\bWidget build\(|: some View\b|@Composable\b/
+const ANY_FORM = /\b(TextField|TextFormField|SecureField)\(|@\w+\.(post|put|patch|delete)\(|\bmethods\s*=\s*[[(][^\])]*\b(POST|PUT|PATCH|DELETE)\b|@(Post|Put|Patch|Delete)Mapping\b|Route::(post|put|patch|delete)\(|request\.POST\b|\$_POST\b/
+const ANY_BREAKING = /['"`]break: |\btest_?break/i
 
 // Not in .ts files: there `<Input>` is a type, not a field.
 const isForm = (f, body) => !/\.[mc]?ts$/.test(f) && /<(input|textarea|select|Input|Textarea|Select)\b|contentEditable/.test(body)
@@ -27,7 +34,8 @@ const isServer = (f, body) =>
   /^\s*['"]use server['"]/m.test(body) ||
   (/(^|\/)(route|\+server)\.[jt]s$/.test(f) && /export\s[^\n]*\b(POST|PUT|PATCH|DELETE)\b/.test(body)) ||
   /export\s+(const\s+actions\b|(async\s+)?function\s+action\b|const\s+action\b)/.test(body) ||
-  /\b(app|router|server|fastify)\.(post|put|patch|delete)\s*\(|@(Post|Put|Patch|Delete)\(|\.mutation\s*\(/.test(body)
+  /\b(app|router|server|fastify)\.(post|put|patch|delete)\s*\(|@(Post|Put|Patch|Delete)\(|\.mutation\s*\(/.test(body) ||
+  (!CODE.test(f) && ANY_FORM.test(body))
 
 /** The folder of every `git commit` in a shell command: -C, else the last cd before it, else the current folder. */
 function commitFolders(command, cwd) {
@@ -135,9 +143,10 @@ function check(folder) {
 
   const untracked = list('ls-files', '-z', '--others', '--exclude-standard')
   const uncommitted = [...new Set([...list('diff', '-z', '--no-renames', '--name-only', 'HEAD', '--'), ...untracked])]
-  const changed = uncommitted.filter((f) => CODE.test(f) && !TEST.test(f) && !NOT_APP.test(f) && read(f)) // deleted files are free
+  const node = fs.existsSync(path.join(root, 'package.json'))
+  const isTest = (f) => TEST.test(f) || (!node && ANY_TEST.test(f))
+  const changed = uncommitted.filter((f) => (node ? CODE : ANY_CODE).test(f) && !isTest(f) && !NOT_APP.test(f) && read(f)) // deleted files are free
   if (!changed.length) return ok()
-  if (!fs.existsSync(path.join(root, 'package.json'))) return ok('vibe-code-properly: nothing checked. There is no package.json at the top of this project, and the commit check only works with Node projects.')
 
   // Tiny fix: a few lines, no new file, no server code.
   const added = new Set([...untracked, ...list('diff', '-z', '--no-renames', '--name-only', '--diff-filter=A', 'HEAD', '--')])
@@ -157,9 +166,15 @@ function check(folder) {
   const branch = [...new Set([...list('diff', '-z', '--no-renames', '--name-only', base, '--'), ...untracked])]
   const forms = changed.filter((f) => isForm(f, read(f)) || isServer(f, read(f)))
   const docs = branch.filter((f) => /^docs\/.*\.md$/i.test(f) && read(f))
-  const missing = documents(docs, read, root, changed.some((f) => SCREEN.test(f)), forms.length > 0)
+  const missing = documents(docs, read, root, changed.some((f) => SCREEN.test(f) || (!node && ANY_SCREEN.test(read(f)))), forms.length > 0)
   if (forms.length && !branch.some((f) => f.endsWith('.feature') && /^\s*@.*\bbreak\b/m.test(read(f))))
     missing.push('No scenario tagged @break. Add one to a .feature file (plain-English test story), for example docs/<name>/<name>.feature.')
+
+  if (!node) {
+    if (!branch.some((f) => ANY_CODE.test(f) && isTest(f) && ANY_BREAKING.test(read(f))))
+      missing.push('No breaking test in this change. Write a test whose title starts "break: " (or whose name starts "test_break" or "TestBreak") that attacks the changed code with bad values.')
+    return { missing, note: missing.length ? undefined : 'vibe-code-properly: the documents and a breaking test are there, but the tests were not run. This check only runs Vitest and Jest. Run your tests yourself.' }
+  }
 
   const name = runner(root)
   if (!name) {
