@@ -97,11 +97,13 @@ Go through [reference/security.md](reference/security.md) for every change that 
 
 ## Live database
 
+**Your own database user first.** Before you open any database that is not plainly on this computer, even to read, ask whether it has a user called `ai_agent`. If it doesn't, stop: give them the commands from [reference/database.md](reference/database.md), "A database user of your own", and wait until they say it is done. That user can only read the live database, and can read and change rows in a test database. From then on use only that user. Never use the app's own login, and never ask for its password.
+
 A live (production) database holds real people's data, and changes to it can't be undone. Before you add, change or delete anything in one, at any step, read [reference/database.md](reference/database.md) and follow it. In short:
 
 - Say what the change would affect: tables, number of rows, linked rows, what people would notice.
 - Ask if they want a backup first. If yes, make it and check it.
-- Then ask for **their yes** to the change itself.
+- Then ask for **their yes** to the change itself, and give them the command. They run it in their own terminal window: `ai_agent` can't change live data.
 - Never delete more than 1,000 rows. They run bigger deletes themselves.
 
 If you can't tell whether a database is live, treat it as live.

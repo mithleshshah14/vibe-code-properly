@@ -8,6 +8,7 @@ This is for people who build with AI ("vibe code") and were never taught how sof
 
 - **A skill**, which is a set of instructions Claude Code reads when the job calls for it. It walks you through the steps in order, explains each new word the first time, and stops to ask for your yes before the big moves.
 - **A commit check.** A commit is a saved step in your project's history. The check is a hook (a small script Claude Code runs by itself) that refuses Claude's commit when the steps were skipped.
+- **A database user for Claude only.** Claude asks you to create a user called `ai_agent` that can read your live database but not change it. Commands that open a database as anyone else are refused.
 - **A database check.** Before Claude changes a database that may be live, you get a box to allow or refuse it. Deletes of more than 1,000 rows are refused.
 - **Short templates** for the documents, a list of values to break your app with, and a basic security list.
 
@@ -103,19 +104,37 @@ With neither Vitest nor Jest listed in `package.json` (the file that describes a
 
 Run `git commit` yourself, in your own terminal window. The check only watches the commands Claude runs, so yours go through. There is no switch for Claude to skip it.
 
+## Claude's own database user
+
+Most apps have one database login, and it can change and delete everything. If Claude uses that one, a single wrong command can cost you your data.
+
+So before Claude opens a database for the first time, it asks if there is a user called `ai_agent`. If not, it stops, gives you the commands to create it, and waits:
+
+| Database | What `ai_agent` can do |
+|---|---|
+| Live | Read, nothing else |
+| Test | Read, add, change and delete rows |
+
+You run the commands and make up the password. Put it in your settings file, not in the chat. After that Claude uses only this user. When something has to change in the live database, Claude gives you the command and you run it.
+
+The check refuses a command that opens Postgres, MySQL, MariaDB, MongoDB or SQL Server when it can't see that the user is `ai_agent`, even if it only reads. Databases on your own computer (`localhost`, an SQLite file) are left alone. The commands to create the user are in [reference/database.md](skills/vibe-code-properly/reference/database.md).
+
+What Claude reads is sent to the company that runs it. Leave out tables you don't want it to read; the guide shows how.
+
 ## The database check
 
 A live (production) database holds your real users' data, and there is no undo button. The skill tells Claude to do this before it changes one:
 
 1. Say what the change would affect: which tables, how many rows, what your users would notice.
 2. Ask if you want a backup (a copy of the data). If you say yes, make it and check that it works.
-3. Ask for your yes to the change itself.
+3. Ask for your yes to the change itself, then give you the command to run.
 
 A second hook step backs this up:
 
 | Claude wants to | What happens |
 |---|---|
-| Read data | Nothing, it goes through |
+| Open a database that is not on your computer as another user than `ai_agent` | Refused, also for reading |
+| Read data as `ai_agent` | Nothing, it goes through |
 | Change a database plainly on your computer (`localhost`, an SQLite file) | Nothing, it goes through |
 | Add, change or delete data, or change tables, anywhere else | You get a box to allow or refuse it |
 | Delete without showing it is 1,000 rows or fewer, empty or remove a table, reset the database | Refused. You can run it yourself in your own terminal window |
@@ -141,9 +160,10 @@ Please read these. The checks are a guard rail, not a guarantee. Keep automatic 
 - The hook has a time limit of a little over 3 minutes. Tests that take longer than 2.5 minutes make it refuse.
 - It is not a security audit.
 
-For the database check:
+For the two database checks:
 
 - It reads the text of the command, and SQL files given to it. It can't see what a script, your app or a migration file does. There, Claude only has the skill's instructions to go by.
+- It can't see which login a script, your app, a migration tool or a connected database tool (MCP) uses, or what a script on another computer does. The real wall is what `ai_agent` is allowed to do in the database, so give it no more than the guide says.
 - It knows the common tools: `psql`, `mysql`, `sqlite3`, `mongosh`, `redis-cli`, `sqlcmd`, Prisma, Drizzle, Supabase, Knex, Sequelize, TypeORM, Rails, Django, Laravel and a few more, and database tools connected to Claude (MCP). It does not know every tool.
 - The number of rows does not include rows in other tables that are deleted with them. Claude is told to count those too.
 - It asks more often than needed. A backup is offered by Claude, the check can't see whether one was made.

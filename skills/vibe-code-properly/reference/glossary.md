@@ -20,6 +20,7 @@
 | Hook | A small script Claude Code runs by itself at a set moment. Here: before a commit or a database command. |
 | Live (production) database | Where the app keeps real people's data. A test database is a separate copy for trying things. |
 | Backup | A copy of the data, so a mistake can be put right. |
+| Database user | A login for the database, with its own list of what it may do. Claude gets one of its own, `ai_agent`, that can only read the live database. |
 | Migration | A file that changes how the database is built, for example a new column. |
 | Environment variable | A setting kept outside the code, used for keys and passwords. |
 | Deploy | Put the new version where people can use it. |

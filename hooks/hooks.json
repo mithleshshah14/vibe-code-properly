@@ -1,5 +1,5 @@
 {
-  "description": "Refuses a commit when steps were skipped, asks you before a live database is changed, and refuses big deletes",
+  "description": "Refuses a commit when steps were skipped, keeps Claude to its own database user, asks you before a live database is changed, and refuses big deletes",
   "hooks": {
     "PreToolUse": [
       {

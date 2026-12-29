@@ -1,15 +1,14 @@
 // vibe-code-properly database check. No dependencies. Used by check.js.
 // A change to a database that is not clearly on this computer needs the person's yes; a delete that is not
-// provably 1,000 rows or fewer is refused.
+// provably 1,000 rows or fewer is refused. Claude's own user for the database: see ai-user.js.
 // Limit: it reads the text of the command. It can't see inside scripts, apps or migration files.
 'use strict'
 const fs = require('fs')
 const path = require('path')
+const { otherUser, isLocal, withoutMentions, CODE, LIBRARY } = require('./ai-user.js')
 
 const MAX_ROWS = 1000
 const CLIENT = /\b(psql|mysql|mariadb|sqlite3|mongosh?|redis-cli|sqlcmd|(?:turso|cockroach)\s[^|;&]*\b(?:shell|sql)|wrangler\s+d1\s+execute)\b(?:\.exe\b)?(?![-\w]*[./]\w)/gi
-const CODE = /\b(node|deno|bun|tsx|ts-node|python3?|py|ruby|php)\b[^|;&]*(\s-(e|c|r|p)\b|\s--eval\b|\s-?\s*<<)/i
-const LIBRARY = /\b(prisma|pg|postgres\w*|mysql\w*|mongo\w*|sqlite\w*|knex|drizzle|sequelize|typeorm|psycopg\w*|sqlalchemy|supabase|i?o?redis|DATABASE_URL)\b/i // or `list.remove(x)` would count
 // Tools that change tables. They usually read the database address from a settings file, so we can't see which one it is.
 const TOOL = new RegExp([
   'prisma\\s+(migrate\\s+(deploy|dev|reset|resolve)|db\\s+(push|execute|seed))', 'drizzle-kit\\s+(push|migrate|drop)',
@@ -57,18 +56,6 @@ function mostRows(sql) {
   return limited ? Number(limited[1]) : Infinity
 }
 
-const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?|0\.0\.0\.0|host\.docker\.internal)$/i
-/** True only when every database named in the command is plainly on this computer. */
-function isLocal(command, mentions) {
-  if (/\b(ssh|kubectl|fly|flyctl|heroku|railway|gcloud|aws|az|pscale|turso)\s|--(remote|linked|db-url)\b|\$(env:|\{)?\w*(URL|URI|DSN|HOST|SERVER|CONN|DATABASE)/i.test(command)) return false
-  const hosts = [
-    ...[...command.matchAll(/\b(?:postgres(?:ql)?|mysql2?|mariadb|mongodb(?:\+srv)?|rediss?|libsql|sqlserver):\/\/(?:[^\s@'"]*@)?(\[[^\]]*\]|[^:/\s'"?,;]+)/gi)].map((m) => m[1]),
-    ...[...command.matchAll(/(?:\s-h\s*|\s--host[= ]\s*|\b(?:PG|DB_?|MYSQL_)HOST=|\bhost=)["']?([^\s"']+)/g)].map((m) => m[1]),
-  ]
-  const files = (command.match(/\bsqlite3\b|\s--local\b/g) || []).length
-  return hosts.every((h) => LOCAL_HOST.test(h)) && hosts.length + files >= Math.max(1, mentions)
-}
-
 /** SQL files the command feeds in: { text, unread } */
 function sqlFiles(command, cwd) {
   let text = '', unread = false
@@ -110,8 +97,8 @@ function database(input) {
     if (/delete[-_]?many|drop|truncate|reset|flush/i.test(action)) verdict = { refuse: 'this deletes an unknown number of records' }
     else if (!verdict.refuse && !verdict.does.length && /migrat(e|ion)|insert|update|delete|create|write|merge|restore/i.test(action) && !/^(list|get|read|search)/i.test(action)) verdict = { does: ['changes the database'] }
   } else {
-    // Text given to git or a search is not run: `git commit -m "delete from cart"`.
-    const command = String(input.tool_input?.command ?? '').replace(/(^|[|;&(\n]\s*)(git|gh|grep|rg)\s("[^"]*"|'[^']*'|[^|;&"'\n])*/g, '$1')
+    if (otherUser(input.tool_input?.command, cwd)) return { decision: 'deny', reason: OWN_USER }
+    const command = withoutMentions(String(input.tool_input?.command ?? ''), 'git|gh|grep|rg')
     const clients = (command.match(CLIENT) || []).length, tools = command.match(TOOL) || []
     if (!clients && !tools.length && !(CODE.test(command) && LIBRARY.test(command))) return null
     const files = clients || tools.length ? sqlFiles(command, cwd) : { text: '', unread: false }
@@ -129,6 +116,12 @@ function database(input) {
   return { decision: 'ask', reason: `vibe-code-properly: this may be your LIVE database. The command ${verdict.does.join(', and ')}.
 Say yes only if Claude has told you what this affects and, when existing data is deleted or changed, asked if you want a backup first. If not, say no.` }
 }
+
+const OWN_USER = `vibe-code-properly: stopped. This opens a database, and the check can't see that the user is "ai_agent". Claude only uses its own database user: it can read the live database but not change it.
+Claude: do not look for another way in. Read reference/database.md in the vibe-code-properly skill, "A database user of your own".
+- If "ai_agent" exists, use it: psql "$AI_LIVE_DATABASE_URL", or psql -U ai_agent.
+- If not, or you don't know, ask the person. Give them the commands to create it and wait. The password never goes into the chat.
+- If this has to change the live database, give the person the command to run in their own terminal window.`
 
 const refusal = (why) => `vibe-code-properly: stopped, ${why}. On a database that may be live, Claude never deletes more than 1,000 rows, and it has to be visible in the command.
 Claude: count the rows first and tell the person what would go. For 1,000 rows or fewer, name them: DELETE FROM orders WHERE id IN (SELECT id FROM orders WHERE ... LIMIT 1000). Do not split a bigger delete into parts, use a loop, or move it into a script to get past this.

@@ -1,6 +1,6 @@
 {
   "name": "vibe-code-properly",
-  "version": "0.2.0",
-  "description": "A proper order of work for people who build apps with AI: plan, design, build, try to break it, ship. With a commit check and a live-database check.",
+  "version": "0.3.0",
+  "description": "A proper order of work for people who build apps with AI: plan, design, build, try to break it, ship. With a commit check, a live-database check, and a database user of its own for Claude.",
   "author": { "name": "Mithlesh Shah" }
 }

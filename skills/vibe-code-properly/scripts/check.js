@@ -263,7 +263,7 @@ function main(arg) {
   } catch (e) {
     console.error(crashed(e))
     // Only block what looks like a commit or a database command; a broken check must not stop everything else.
-    process.exitCode = /\bgit\b[\s\S]*\bcommit\b|\b(psql|mysql|mariadb|sqlite3|mongosh?|redis-cli|migrate|sql)\b/i.test(raw) ? 2 : 1
+    process.exitCode = /\bgit\b[\s\S]*\bcommit\b|\b(psql|pg_dump(all)?|mysql(dump)?|mariadb|sqlite3|mongo\w*|redis-cli|migrate|sql(cmd)?)\b/i.test(raw) ? 2 : 1
   }
 }
 
